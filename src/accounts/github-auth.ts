@@ -94,7 +94,7 @@ export async function githubCallback(request: Request, env: Env, fetcher: typeof
     if (typeof flow.state !== 'string' || flow.state !== url.searchParams.get('state') || typeof flow.verifier !== 'string') {
       throw new APIError('登录请求不匹配，请重新登录。', 401);
     }
-    const tokenResponse = await fetcher('https://github.com/login/oauth/access_token', {
+    const exchange = () => fetcher('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'EdgeSSH' },
       body: new URLSearchParams({
@@ -103,7 +103,14 @@ export async function githubCallback(request: Request, env: Env, fetcher: typeof
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!tokenResponse.ok) { console.error('GitHub token exchange failed', tokenResponse.status); throw new APIError('GitHub 登录服务暂时不可用，请重试。', 502); }
+    let tokenResponse = await exchange();
+    for (const delay of [2_000, 5_000, 10_000]) {
+      if (tokenResponse.ok || ![403, 429, 500, 502, 503].includes(tokenResponse.status)) break;
+      console.error('GitHub token exchange retry', tokenResponse.status);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      tokenResponse = await exchange();
+    }
+    if (!tokenResponse.ok) { console.error('GitHub token exchange failed', tokenResponse.status); throw new APIError(`GitHub 登录服务暂时不可用（上游 ${tokenResponse.status}），请重试。`, 502); }
     const token = await tokenResponse.json() as { access_token?: string };
     if (!token.access_token) throw new APIError('GitHub 授权码无效或已使用，请重新登录。', 401);
     const userResponse = await fetcher('https://api.github.com/user', {

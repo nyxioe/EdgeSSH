@@ -94,12 +94,13 @@ export async function githubCallback(request: Request, env: Env, fetcher: typeof
     if (typeof flow.state !== 'string' || flow.state !== url.searchParams.get('state') || typeof flow.verifier !== 'string') {
       throw new APIError('登录请求不匹配，请重新登录。', 401);
     }
+    const verifier = flow.verifier;
     const exchange = () => fetcher('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'EdgeSSH' },
       body: new URLSearchParams({
         client_id: settings.GH_CLIENT_ID, client_secret: settings.GH_CLIENT_SECRET,
-        redirect_uri: `${settings.APP_ORIGIN}/auth/callback`, code, code_verifier: flow.verifier,
+        redirect_uri: `${settings.APP_ORIGIN}/auth/callback`, code, code_verifier: verifier,
       }),
       signal: AbortSignal.timeout(15_000),
     });

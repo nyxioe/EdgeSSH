@@ -96,14 +96,14 @@ export async function githubCallback(request: Request, env: Env, fetcher: typeof
     }
     const tokenResponse = await fetcher('https://github.com/login/oauth/access_token', {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'EdgeSSH' },
       body: new URLSearchParams({
         client_id: settings.GH_CLIENT_ID, client_secret: settings.GH_CLIENT_SECRET,
         redirect_uri: `${settings.APP_ORIGIN}/auth/callback`, code, code_verifier: flow.verifier,
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!tokenResponse.ok) throw new APIError('GitHub 登录服务暂时不可用，请重试。', 502);
+    if (!tokenResponse.ok) { console.error('GitHub token exchange failed', tokenResponse.status); throw new APIError('GitHub 登录服务暂时不可用，请重试。', 502); }
     const token = await tokenResponse.json() as { access_token?: string };
     if (!token.access_token) throw new APIError('GitHub 授权码无效或已使用，请重新登录。', 401);
     const userResponse = await fetcher('https://api.github.com/user', {
